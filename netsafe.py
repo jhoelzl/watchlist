@@ -2,6 +2,7 @@
 
 import ipaddress
 import socket
+import threading
 from urllib.parse import urljoin, urlparse
 
 import requests
@@ -11,6 +12,16 @@ from errors import CheckError
 MAX_REDIRECTS = 5
 REDIRECT_CODES = (301, 302, 303, 307, 308)
 INTERNAL_SUFFIXES = (".local", ".internal", ".localhost")
+_HTTP_LOCAL = threading.local()
+
+
+def _http_session() -> requests.Session:
+    """Returns a connection-pooling session scoped to the current thread."""
+    session = getattr(_HTTP_LOCAL, "session", None)
+    if session is None:
+        session = requests.Session()
+        _HTTP_LOCAL.session = session
+    return session
 
 
 def resolve_ips(host: str) -> list[str]:
@@ -55,9 +66,11 @@ def _is_ip(value: str) -> bool:
 def safe_get(url: str, headers: dict[str, str], timeout: float) -> requests.Response:
     """requests.get that validates the URL and every redirect target before following it."""
     jar = requests.cookies.RequestsCookieJar()  # Some sites (e.g. ai.google.dev) redirect forever without cookies.
+    session = _http_session()
     for _ in range(MAX_REDIRECTS + 1):
         ensure_public_url(url)
-        resp = requests.get(url, headers=headers, timeout=timeout, allow_redirects=False, cookies=jar)
+        session.cookies.clear()
+        resp = session.get(url, headers=headers, timeout=timeout, allow_redirects=False, cookies=jar)
         jar.update(getattr(resp, "cookies", None) or {})
         location = resp.headers.get("Location")
         if resp.status_code not in REDIRECT_CODES or not location:

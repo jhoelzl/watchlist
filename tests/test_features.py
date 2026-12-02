@@ -4,6 +4,7 @@ import threading
 import types
 
 import pytest
+from conftest import fake_http_session
 
 import add
 import check
@@ -27,7 +28,7 @@ class FakeResp:
 
 
 def robots_for(monkeypatch, status, body=""):
-    monkeypatch.setattr(fetch.requests, "get", lambda url, **kw: FakeResp(status, body))
+    fake_http_session(monkeypatch, lambda url, **kw: FakeResp(status, body))
 
 
 def test_robots_disallow(monkeypatch):
@@ -44,7 +45,7 @@ def test_robots_missing_or_error_allows(monkeypatch):
     def boom(url, **kw):
         raise fetch.requests.ConnectionError("down")
 
-    monkeypatch.setattr(fetch.requests, "get", boom)
+    fake_http_session(monkeypatch, boom)
     assert fetch.robots_allowed("https://x.de/a", {})
 
 
@@ -55,7 +56,7 @@ def test_robots_cached_per_host(monkeypatch):
         calls.append(url)
         return FakeResp(200, "User-agent: *\nAllow: /\n")
 
-    monkeypatch.setattr(fetch.requests, "get", fake)
+    fake_http_session(monkeypatch, fake)
     cache = {}
     fetch.robots_allowed("https://x.de/a", cache)
     fetch.robots_allowed("https://x.de/b", cache)
@@ -69,7 +70,7 @@ def test_conditional_headers_and_304(monkeypatch):
         seen.update(headers)
         return FakeResp(304)
 
-    monkeypatch.setattr(fetch.requests, "get", fake)
+    fake_http_session(monkeypatch, fake)
     cond = {"etag": '"abc"', "last_modified": "Sun, 18 Oct 2026 11:08:28 GMT"}
     body, val = fetch.fetch_body("https://x.de", False, cond)
     assert body is None and val == cond
@@ -78,11 +79,7 @@ def test_conditional_headers_and_304(monkeypatch):
 
 
 def test_fetch_stores_validators(monkeypatch):
-    monkeypatch.setattr(
-        fetch.requests,
-        "get",
-        lambda url, **kw: FakeResp(200, "<html><body>hi</body></html>", {"ETag": '"e1"'}),
-    )
+    fake_http_session(monkeypatch, lambda url, **kw: FakeResp(200, "<html><body>hi</body></html>", {"ETag": '"e1"'}))
     title, text, feed, val = fetch.fetch("https://x.de", {})
     assert text == "hi" and val == {"etag": '"e1"'}
 
