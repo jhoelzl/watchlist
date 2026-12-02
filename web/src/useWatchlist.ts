@@ -4,7 +4,7 @@ import { useToast } from './toast'
 import { onForeground } from './lib/foreground'
 import { HEAT_WEEKS, HISTORY_LIMIT, exportUrls, groupOf, parseImport, runPhase, toEntries, type Change, type DbUrl, type Entry, type GroupMeta, type HealthRecord, type RunInfo, type RunRecord, type UrlRow } from './lib/watchlist'
 
-export type Data = { health: Record<string, HealthRecord>; runs: RunRecord[]; freq: Record<string, string[]>; groupFreq: Record<string, string[]>; entries: Entry[]; changes: Change[]; updated: string | null; metas: GroupMeta[]; groupsReady: boolean; hintsError?: string }
+export type Data = { health: Record<string, HealthRecord>; runs: RunRecord[]; freq: Record<string, string[]>; groupFreq: Record<string, string[]>; entries: Entry[]; changes: Change[]; changesTotal: number; updated: string | null; metas: GroupMeta[]; groupsReady: boolean; hintsError?: string }
 export type Load = { state: 'loading' } | { state: 'denied' } | { state: 'error'; message: string } | { state: 'ready'; data: Data }
 
 export type CheckState = { state: 'idle' | 'busy' | 'waiting' | 'running' | 'success' | 'failed' | 'timeout'; url?: string } | { state: 'error'; message: string }
@@ -30,7 +30,7 @@ async function load(): Promise<Load> {
   const [urls, status, history, groupRows, freqRows, runRows, healthRow, hints] = await Promise.all([
     supabase.from('watchlist_urls').select('url, name, grp, active, options, created_at').order('position').order('id'),
     supabase.from('watchlist_state').select('value, updated_at').eq('key', 'status').maybeSingle(),
-    supabase.from('watchlist_history').select('id, name, url, grp, time, diff, extra, summary').order('id', { ascending: false }).limit(HISTORY_LIMIT),
+    supabase.from('watchlist_history').select('id, name, url, grp, time, diff, extra, summary', { count: 'exact' }).order('id', { ascending: false }).limit(HISTORY_LIMIT),
     supabase.from('watchlist_groups').select('name, position, color, icon'),
     supabase.from('watchlist_history').select('url, time, grp').gte('created_at', since).order('id', { ascending: false }).limit(5000),
     supabase.from('watchlist_state').select('value').eq('key', 'runs').maybeSingle(),
@@ -49,6 +49,8 @@ async function load(): Promise<Load> {
         snapshotChars: hintMap.get(e.url)?.chars, jsHint: hintMap.get(e.url)?.js_hint, hasHistory: hintMap.get(e.url)?.has_history, jsEnabled: hintMap.get(e.url)?.js_enabled,
       })),
       changes: (history.data ?? []) as Change[],
+      // Total number of stored changes (not capped by HISTORY_LIMIT) for the header badge.
+      changesTotal: history.count ?? history.data?.length ?? 0,
       updated: status.data?.updated_at ?? null,
       runs: Array.isArray(runRows.data?.value) ? (runRows.data.value as RunRecord[]) : [],
       health,
