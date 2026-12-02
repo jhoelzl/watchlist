@@ -1,4 +1,7 @@
+import threading
+
 import pytest
+from conftest import fake_http_session
 from test_features import FakeResp
 
 import fetch
@@ -51,7 +54,7 @@ def test_redirect_to_internal_address_is_blocked(monkeypatch):
         calls.append(url)
         return FakeResp(302, headers={"Location": "http://169.254.169.254/latest"})
 
-    monkeypatch.setattr(netsafe.requests, "get", fake)
+    fake_http_session(monkeypatch, fake)
     with pytest.raises(CheckError) as ex:
         fetch.get_with_retry("https://example.com/", {})
     assert ex.value.code == "blocked_url"
@@ -65,15 +68,37 @@ def test_relative_redirect_is_followed(monkeypatch):
         seen.append(url)
         return FakeResp(301, headers={"Location": "/new"}) if len(seen) == 1 else FakeResp(200, "ok")
 
-    monkeypatch.setattr(netsafe.requests, "get", fake)
+    fake_http_session(monkeypatch, fake)
     assert fetch.get_with_retry("https://example.com/old", {}).text == "ok"
     assert seen == ["https://example.com/old", "https://example.com/new"]
 
 
 def test_redirect_loop_is_stopped(monkeypatch):
-    monkeypatch.setattr(netsafe.requests, "get", lambda url, **kw: FakeResp(302, headers={"Location": url}))
+    fake_http_session(monkeypatch, lambda url, **kw: FakeResp(302, headers={"Location": url}))
     with pytest.raises(CheckError):
         fetch.get_with_retry("https://example.com/", {})
+
+
+def test_http_sessions_are_reused_per_thread(monkeypatch):
+    monkeypatch.setattr(netsafe, "_HTTP_LOCAL", threading.local())
+    sessions = []
+
+    def create_session():
+        session = object()
+        sessions.append(session)
+        return session
+
+    monkeypatch.setattr(netsafe.requests, "Session", create_session)
+    main_session = netsafe._http_session()
+    assert netsafe._http_session() is main_session
+
+    worker_sessions = []
+    worker = threading.Thread(target=lambda: worker_sessions.append(netsafe._http_session()))
+    worker.start()
+    worker.join()
+
+    assert worker_sessions[0] is not main_session
+    assert len(sessions) == 2
 
 
 class FakeRoute:

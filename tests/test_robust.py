@@ -1,6 +1,7 @@
 import json
 
 import pytest
+from conftest import fake_http_session
 from test_features import FakeResp, env, set_pages, status_of  # noqa: F401
 
 import add
@@ -28,7 +29,7 @@ def sequence(monkeypatch, items):
             raise item
         return item
 
-    monkeypatch.setattr(fetch.requests, "get", fake)
+    fake_http_session(monkeypatch, fake)
 
 
 def test_retry_on_5xx_then_ok(monkeypatch, sleeps):
