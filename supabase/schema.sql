@@ -44,6 +44,7 @@ create table if not exists watchlist_history (
 );
 alter table watchlist_history add column if not exists summary text; -- optional one-line AI summary
 create index if not exists watchlist_history_url_idx on watchlist_history (url, id desc);
+create index if not exists watchlist_history_created_at_idx on watchlist_history (created_at);
 
 create table if not exists watchlist_state (
   key text primary key, -- status, meta, http
