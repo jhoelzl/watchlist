@@ -43,7 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # URLs, snapshots, and history are stored in Supabase; credentials come from the "watchlist" 1Password vault
-      - uses: 1password/load-secrets-action@70062d7a876d3eb6334754fa26efd2fbd90c32f2 # v5.0.1
+      - uses: 1password/load-secrets-action@55bb48c218ea7595f76ba4566718d9d09d9ab9c8 # v5.0.2
         with:
           export-env: true
         env:
@@ -53,7 +53,7 @@ jobs:
           RESEND_API_KEY: op://watchlist/Resend/api-key
           MAIL_TO: op://watchlist/Mail/to
           MAIL_FROM: op://watchlist/Mail/from
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
       - name: Check whether JavaScript rendering is configured
