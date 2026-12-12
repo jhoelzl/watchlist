@@ -4,6 +4,7 @@ import { HISTORY_LIMIT, addIgnore, PAGE_HISTORY_LIMIT, PERIODS, countLines, dayL
 import type { Data } from '../useWatchlist'
 import { DiffView } from './DiffView'
 import { Heatmap } from './Heatmap'
+import { PauseUrl } from './PauseUrl'
 import { ScreenshotCompare } from './ScreenshotCompare'
 
 type Props = {
@@ -100,6 +101,12 @@ export function ChangesTab({ data, pageUrl, setPageUrl, query, group, period, se
 
   return (
     <>
+  {target && !pageUrl && (
+    <p className="panel">
+      <strong>{data.entries.find((e) => e.url === target)?.name ?? target}</strong>{' · '}
+      <PauseUrl entry={data.entries.find((e) => e.url === target)} onPaused={onReload} />
+    </p>
+  )}
   {pageUrl && (
     <div className="page-filter">
       <span className="page-filter-label">
@@ -134,6 +141,7 @@ export function ChangesTab({ data, pageUrl, setPageUrl, query, group, period, se
             {fragmentUrl(c.url, c.diff) !== c.url && (
               <> · <a href={fragmentUrl(c.url, c.diff)} target="_blank" rel="noreferrer noopener">to the changed spot</a></>
             )}
+            {' · '}<PauseUrl entry={data.entries.find((e) => e.url === c.url)} onPaused={onReload} />
           </p>
           <DiffView diff={c.diff} extra={c.extra} ignored={ignoreList(data.entries.find((e) => e.url === c.url)?.options?.ignore)} onIgnore={data.entries.some((e) => e.url === c.url) ? (p) => ignorePattern(c.url, p) : undefined} />
           {hasShots(c) && <ScreenshotCompare url={c.url} />}

@@ -94,9 +94,12 @@ def render_text(changes: list[Change]) -> str:
             if jump != c["url"]:
                 out.append(f"Changed section: {jump}")
             out.append(f"In the dashboard: {dashboard_link(c['url'])}")
+            out.append(f"Pause URL in the dashboard: {dashboard_link(c['url'])}")
             if c.get("variants"):
                 out.append("Same content also at:")
-                out += [f"  {v}" for v in c["variants"]]
+                for v in c["variants"]:
+                    out.append(f"  {v}")
+                    out.append(f"  Pause URL in the dashboard: {dashboard_link(v)}")
             out.append("")
             out += diff
             if extra:
@@ -135,7 +138,11 @@ def render_html(changes: list[Change]) -> str:
                 else ""
             )
             dash = f' &middot; <a href="{html.escape(dashboard_link(c["url"]))}">in the dashboard</a>'
-            more = "".join(f"<br>{safe_link(v)}" for v in c.get("variants", []))
+            pause = f' &middot; <a href="{html.escape(dashboard_link(c["url"]))}">pause URL</a>'
+            more = "".join(
+                f'<br>{safe_link(v)} &middot; <a href="{html.escape(dashboard_link(v))}">pause URL</a>'
+                for v in c.get("variants", [])
+            )
             if more:
                 more = f'<span style="color:#6e7781;font-size:12px">Same content also at:{more}</span>'
                 more = f'<p style="margin:0 0 8px">{more}</p>'
@@ -143,7 +150,7 @@ def render_html(changes: list[Change]) -> str:
                 f'<h3 id="c{n}" style="margin:16px 0 4px">{html.escape(c["name"])} '
                 f'<span style="font-size:12px;font-weight:600"><span style="color:#116329">+{added}</span> '
                 f'<span style="color:#82071e">&minus;{removed}</span></span></h3>'
-                f'{summary_html(c)}<p style="margin:0 0 8px">{safe_link(c["url"])}{jump_link}{dash}</p>{more}'
+                f'{summary_html(c)}<p style="margin:0 0 8px">{safe_link(c["url"])}{jump_link}{dash}{pause}</p>{more}'
                 '<pre style="background:#f6f8fa;padding:8px;white-space:pre-wrap;'
                 'word-break:break-word;font-size:12px">'
             )

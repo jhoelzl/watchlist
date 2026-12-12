@@ -283,6 +283,17 @@ def test_mail_links_to_dashboard_entry(monkeypatch):
     assert "+1 -0" in notify.render_text(c)
 
 
+def test_mail_pause_links_for_each_merged_url(monkeypatch):
+    monkeypatch.setenv("DASHBOARD_URL", "https://dashboard.example/")
+    urls = ["https://a/x?tabs=one&v=1", "https://a/x?tabs=two&v=2"]
+    changes = [{"name": "Page", "url": url, "group": "G", "diff": ["+same"], "extra": 0} for url in urls]
+    html_out, text_out = notify.render_html(changes), notify.render_text(changes)
+    for url in urls:
+        link = notify.dashboard_link(url)
+        assert f'href="{link}">pause URL</a>' in html_out
+        assert f"Pause URL in the dashboard: {link}" in text_out
+
+
 def test_fragment_url_prefers_longest_plain_line_and_feed_links():
     diff = ["+short & brief <b>", "+A plain line of text", "+Another much longer plain line here"]
     assert diffing.fragment_url("https://a", diff).endswith("#:~:text=Another%20much%20longer%20plain%20line%20here")
