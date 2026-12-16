@@ -122,3 +122,25 @@ def test_browser_blocks_internal_navigation_only():
     for r in (internal, public, asset):
         fetch._block_internal_navigation(r)
     assert (internal.actions, public.actions, asset.actions) == (["abort"], ["continue"], ["continue"])
+
+
+def test_browser_blocks_images_media_and_fonts(monkeypatch):
+    monkeypatch.setattr(fetch, "ensure_public_url", lambda url: None)
+    routes = [
+        FakeRoute("https://example.com/image.png", False),
+        FakeRoute("https://example.com/video.mp4", False),
+        FakeRoute("https://example.com/font.woff2", False),
+        FakeRoute("https://example.com/app.js", False),
+    ]
+    for route in routes:
+        route.request.resource_type = (
+            "image"
+            if route.request.url.endswith(".png")
+            else "media"
+            if route.request.url.endswith(".mp4")
+            else "font"
+            if route.request.url.endswith(".woff2")
+            else "script"
+        )
+        fetch._block_browser_resources(route)
+    assert [route.actions for route in routes] == [["abort"], ["abort"], ["abort"], ["continue"]]
