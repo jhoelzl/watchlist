@@ -120,7 +120,7 @@ class BrowserPool:
         if self._browser is None:
             self._start()
         page = self._browser.new_page(user_agent=USER_AGENT)
-        page.route("**/*", _block_internal_navigation)
+        page.route("**/*", _block_browser_resources)
         try:
             page.goto(url, wait_until="networkidle", timeout=60000)
             return str(page.content())
@@ -169,6 +169,18 @@ def _block_internal_navigation(route: Any) -> None:
         except CheckError:
             route.abort()
             return
+    route.continue_()
+
+
+def _block_browser_resources(route: Any) -> None:
+    """Blocks non-essential page resources while preserving navigation SSRF checks."""
+    if route.request.is_navigation_request():
+        _block_internal_navigation(route)
+        return
+    resource_type = getattr(route.request, "resource_type", "")
+    if resource_type in ("image", "media", "font"):
+        route.abort()
+        return
     route.continue_()
 
 
