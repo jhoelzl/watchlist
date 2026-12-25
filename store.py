@@ -85,6 +85,7 @@ class PgStore:
 
         # prepare_threshold=None: compatible with the Supabase transaction pooler.
         self.conn = psycopg.connect(dsn, autocommit=True, prepare_threshold=None)
+        self._snapshot_cache: dict[str, str | None] | None = None
 
     def _all(self, sql: str, args: tuple[Any, ...] = ()) -> list[tuple[Any, ...]]:
         with self.conn.cursor() as cur:
@@ -125,11 +126,13 @@ class PgStore:
         )
 
     def snapshot_keys(self) -> set[str]:
-        return {r[0] for r in self._all("select key from watchlist_snapshots")}
+        self._load_snapshots()
+        return set(self._snapshot_cache or {})
 
     def snapshot(self, key: str) -> str | None:
-        rows = self._all("select content from watchlist_snapshots where key = %s", (key,))
-        return str(rows[0][0]) if rows else None
+        self._load_snapshots()
+        value = (self._snapshot_cache or {}).get(key)
+        return str(value) if value is not None else None
 
     def set_snapshot(self, key: str, url: str, text: str) -> None:
         self._run(
@@ -137,6 +140,13 @@ class PgStore:
             "on conflict (key) do update set url = excluded.url, content = excluded.content, updated_at = now()",
             (key, url, text),
         )
+        self._snapshot_cache = None
+
+    def _load_snapshots(self) -> None:
+        if self._snapshot_cache is not None:
+            return
+        rows = self._all("select key, content from watchlist_snapshots")
+        self._snapshot_cache = {str(key): str(content) if content is not None else None for key, content in rows}
 
     def rotate_screenshot(self, key: str, url: str, image: bytes) -> None:
         self._run(
@@ -207,6 +217,7 @@ class RestStore(PgStore):
         self.base = url.rstrip("/") + "/rest/v1/"
         self.http = requests.Session()
         self.http.headers.update({"apikey": key, "Authorization": f"Bearer {key}"})
+        self._snapshot_cache: dict[str, str | None] | None = None
 
     def _call(
         self, method: str, table: str, params: dict[str, str] | None = None, body: Any = None, upsert: str | None = None
@@ -263,20 +274,31 @@ class RestStore(PgStore):
         self._call("POST", "watchlist_settings", body={"key": "defaults", "value": defaults}, upsert="key")
 
     def snapshot_keys(self) -> set[str]:
-        keys: set[str] = set()
-        while True:  # PostgREST returns at most 1000 rows by default.
-            page = self._select("watchlist_snapshots", select="key", order="key", limit="1000", offset=str(len(keys)))
-            keys.update(r["key"] for r in page)
-            if len(page) < 1000:
-                return keys
+        self._load_snapshots()
+        return set(self._snapshot_cache or {})
 
     def snapshot(self, key: str) -> str | None:
-        rows = self._select("watchlist_snapshots", select="content", key=f"eq.{key}")
-        return str(rows[0]["content"]) if rows else None
+        self._load_snapshots()
+        value = (self._snapshot_cache or {}).get(key)
+        return str(value) if value is not None else None
+
+    def _load_snapshots(self) -> None:
+        if self._snapshot_cache is not None:
+            return
+        snapshots: dict[str, str | None] = {}
+        offset = 0
+        while True:  # PostgREST returns at most 1000 rows by default.
+            page = self._select("watchlist_snapshots", select="key,content", order="key", limit="1000", offset=str(offset))
+            snapshots.update({r["key"]: r["content"] for r in page})
+            if len(page) < 1000:
+                self._snapshot_cache = snapshots
+                return
+            offset += len(page)
 
     def set_snapshot(self, key: str, url: str, text: str) -> None:
         row = {"key": key, "url": url, "content": text, "updated_at": _now()}
         self._call("POST", "watchlist_snapshots", body=row, upsert="key")
+        self._snapshot_cache = None
 
     def rotate_screenshot(self, key: str, url: str, image: bytes) -> None:
         old = self._select("watchlist_screenshots", select="img_after", key=f"eq.{key}")

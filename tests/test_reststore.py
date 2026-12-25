@@ -31,6 +31,7 @@ class FakeSession:
         self.headers = {}
         self.tables = {}
         self.seq = 0
+        self.get_count = 0
 
     def close(self):
         pass
@@ -39,6 +40,8 @@ class FakeSession:
         table = url.rsplit("/", 1)[1]
         rows = self.tables.setdefault(table, [])
         params = dict(params or {})
+        if method == "GET":
+            self.get_count += 1
         if method == "POST":
             body = json.loads(data)
             body = body if isinstance(body, list) else [body]
@@ -103,6 +106,25 @@ def test_roundtrip():
     db.add_history([{"name": "A", "url": "https://a", "time": "t2", "diff": ["+z"]}], 10)
     assert [h["time"] for h in db.history(10)] == ["t1", "t2"] and [h["time"] for h in db.history(1)] == ["t2"]
     assert db.history(10)[0]["diff"] == ["+x", "-y"]
+
+
+def test_snapshots_are_loaded_once():
+    db = make_store()
+    db.http.tables["watchlist_snapshots"] = [
+        {"key": "a", "content": "one"},
+        {"key": "b", "content": "two"},
+    ]
+
+    assert db.snapshot("a") == "one"
+    assert db.snapshot("b") == "two"
+    assert db.snapshot("missing") is None
+    assert db.snapshot_keys() == {"a", "b"}
+    assert db.http.get_count == 1
+
+    db.set_snapshot("c", "https://c", "three")
+    assert db.snapshot("c") == "three"
+    assert db.snapshot_keys() == {"a", "b", "c"}
+    assert db.http.get_count == 2
 
 
 def test_open_store_picks_rest_and_accepts_url_in_db_var(monkeypatch, tmp_path):
